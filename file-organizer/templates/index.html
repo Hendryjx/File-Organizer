@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>File Organizer</title>
+<style>
+:root {
+  --bg: #f5f7fa;
+  --card: #fff;
+  --border: #e2e8f0;
+  --text: #1a202c;
+  --text-muted: #718096;
+  --primary: #4a6cf7;
+  --primary-hover: #3b5de7;
+  --danger: #e53e3e;
+  --radius: 8px;
+  --shadow: 0 1px 3px rgba(0,0,0,.1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+.container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+
+header { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 0; margin-bottom: 24px; box-shadow: var(--shadow); }
+header .container { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+header h1 { font-size: 1.25rem; white-space: nowrap; }
+#pathInput { flex: 1; min-width: 200px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); font-size: .95rem; }
+button { padding: 8px 18px; border: none; border-radius: var(--radius); cursor: pointer; font-size: .9rem; font-weight: 500; }
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-outline { background: transparent; border: 1px solid var(--primary); color: var(--primary); }
+
+.summary { display: flex; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+.summary .stat { background: var(--card); padding: 14px 20px; border-radius: var(--radius); box-shadow: var(--shadow); flex: 1; min-width: 140px; }
+.stat-value { font-size: 1.4rem; font-weight: 700; }
+.stat-label { font-size: .8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; }
+
+.categories { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.cat-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.cat-header { padding: 12px 16px; color: #fff; cursor: pointer; display: flex; justify-content: space-between; align-items: center; user-select: none; }
+.cat-header .arrow { transition: transform .2s; }
+.cat-header.collapsed .arrow { transform: rotate(-90deg); }
+.cat-body { padding: 0 16px 12px; max-height: 400px; overflow-y: auto; }
+.sub-theme { margin-top: 10px; }
+.sub-theme h4 { font-size: .85rem; color: var(--text-muted); margin-bottom: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+td { padding: 4px 6px; border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+td:nth-child(2), td:nth-child(3) { text-align: right; white-space: nowrap; width: 80px; }
+
+.suggest-panel { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; margin-bottom: 24px; }
+.suggest-panel h3 { margin-bottom: 12px; }
+.tree { font-family: monospace; font-size: .85rem; background: var(--bg); padding: 12px; border-radius: var(--radius); max-height: 300px; overflow-y: auto; margin-bottom: 12px; }
+.move-row { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: .82rem; }
+.move-row input { flex-shrink: 0; }
+
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.modal { background: var(--card); border-radius: var(--radius); padding: 24px; max-width: 500px; width: 90%; box-shadow: 0 10px 40px rgba(0,0,0,.2); }
+.modal h3 { margin-bottom: 12px; }
+.modal .actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+
+.hidden { display: none; }
+.loading { text-align: center; padding: 40px; color: var(--text-muted); }
+
+.cat-colors-Images { background: #38a169; }
+.cat-colors-Videos { background: #d69e2e; }
+.cat-colors-Audio { background: #805ad5; }
+.cat-colors-Documents { background: #3182ce; }
+.cat-colors-Spreadsheets { background: #2b6cb0; }
+.cat-colors-Presentations { background: #dd6b20; }
+.cat-colors-Code { background: #319795; }
+.cat-colors-Archives { background: #975a16; }
+.cat-colors-Executables { background: #c53030; }
+.cat-colors-Fonts { background: #6b46c1; }
+.cat-colors-Other { background: #718096; }
+</style>
+</head>
+<body>
+<header>
+  <div class="container">
+    <h1>File Organizer</h1>
+    <input id="pathInput" type="text" placeholder="Enter folder path, e.g. C:\Users\you\Downloads">
+    <button class="btn-primary" onclick="doScan()">Scan</button>
+  </div>
+</header>
+
+<div class="container">
+  <div id="summaryBar" class="summary hidden"></div>
+  <div id="loading" class="loading hidden">Scanning...</div>
+  <div id="categoriesGrid" class="categories"></div>
+  <div id="suggestArea" class="hidden">
+    <button class="btn-outline" onclick="doSuggest()">Suggest Filing System</button>
+  </div>
+  <div id="suggestPanel" class="suggest-panel hidden"></div>
+</div>
+
+<div id="modalBg" class="modal-bg hidden">
+  <div class="modal">
+    <h3>Confirm Move</h3>
+    <p id="modalMsg"></p>
+    <div class="actions">
+      <button class="btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn-danger" onclick="executeMove()">Move Files</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let scanPath = "";
+let pendingMoves = [];
+
+async function doScan() {
+  scanPath = document.getElementById("pathInput").value.trim();
+  if (!scanPath) return;
+  const grid = document.getElementById("categoriesGrid");
+  const loading = document.getElementById("loading");
+  grid.innerHTML = "";
+  document.getElementById("summaryBar").classList.add("hidden");
+  document.getElementById("suggestArea").classList.add("hidden");
+  document.getElementById("suggestPanel").classList.add("hidden");
+  loading.classList.remove("hidden");
+
+  const res = await fetch("/api/scan", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({path: scanPath})});
+  const data = await res.json();
+  loading.classList.add("hidden");
+
+  if (data.error) { grid.innerHTML = `<p style="color:var(--danger)">${data.error}</p>`; return; }
+
+  const bar = document.getElementById("summaryBar");
+  const cats = Object.keys(data.categories);
+  bar.innerHTML = `
+    <div class="stat"><div class="stat-value">${data.total_files}</div><div class="stat-label">Total Files</div></div>
+    <div class="stat"><div class="stat-value">${data.total_size_human}</div><div class="stat-label">Total Size</div></div>
+    <div class="stat"><div class="stat-value">${cats.length}</div><div class="stat-label">Categories</div></div>`;
+  bar.classList.remove("hidden");
+
+  cats.sort((a, b) => data.categories[b].count - data.categories[a].count);
+  for (const cat of cats) {
+    const c = data.categories[cat];
+    const card = document.createElement("div");
+    card.className = "cat-card";
+    let body = "";
+    for (const [sub, files] of Object.entries(c.sub_themes)) {
+      let rows = files.map(f => `<tr><td title="${f.path}">${f.name}</td><td>${f.size_human}</td><td>${f.modified}</td></tr>`).join("");
+      body += `<div class="sub-theme"><h4>${sub} (${files.length})</h4><table>${rows}</table></div>`;
+    }
+    card.innerHTML = `
+      <div class="cat-header cat-colors-${cat}" onclick="this.classList.toggle('collapsed');this.nextElementSibling.classList.toggle('hidden')">
+        <span>${cat} &mdash; ${c.count} files (${c.total_size_human})</span><span class="arrow">&#9660;</span>
+      </div>
+      <div class="cat-body">${body}</div>`;
+    grid.appendChild(card);
+  }
+  document.getElementById("suggestArea").classList.remove("hidden");
+}
+
+async function doSuggest() {
+  const panel = document.getElementById("suggestPanel");
+  panel.classList.remove("hidden");
+  panel.innerHTML = "<p>Generating suggestion...</p>";
+
+  const res = await fetch("/api/suggest", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({path: scanPath})});
+  const data = await res.json();
+
+  if (data.error) { panel.innerHTML = `<p style="color:var(--danger)">${data.error}</p>`; return; }
+
+  pendingMoves = data.moves;
+  if (!pendingMoves.length) { panel.innerHTML = "<p>No moves to suggest.</p>"; return; }
+
+  const tree = {};
+  for (const m of pendingMoves) {
+    const rel = m.dest.replace(data.organized_root, "").replace(/\\/g, "/").replace(/^\//, "");
+    const parts = rel.split("/");
+    let node = tree;
+    for (const p of parts.slice(0, -1)) { node[p] = node[p] || {}; node = node[p]; }
+  }
+
+  function renderTree(obj, indent) {
+    let s = "";
+    for (const k of Object.keys(obj).sort()) {
+      s += indent + "📁 " + k + "\n";
+      s += renderTree(obj[k], indent + "    ");
+    }
+    return s;
+  }
+
+  let movesHtml = pendingMoves.map((m, i) => `<div class="move-row"><input type="checkbox" checked data-idx="${i}"><span title="${m.src} → ${m.dest}">${basename(m.src)} → ${shortDest(m.dest, data.organized_root)}</span></div>`).join("");
+
+  panel.innerHTML = `
+    <h3>Suggested Structure</h3>
+    <div class="tree"><pre>${renderTree(tree, "")}</pre></div>
+    <h3>Proposed Moves (${pendingMoves.length})</h3>
+    <div style="max-height:250px;overflow-y:auto">${movesHtml}</div>
+    <div style="margin-top:12px;display:flex;gap:10px">
+      <button class="btn-primary" onclick="confirmMove()">Move Selected</button>
+    </div>`;
+}
+
+function basename(p) { return p.split(/[\\/]/).pop(); }
+function shortDest(p, root) { return p.replace(root, "Organized").replace(/\\/g, "/"); }
+
+function confirmMove() {
+  const checks = document.querySelectorAll("#suggestPanel input[type=checkbox]");
+  const selected = [];
+  checks.forEach(cb => { if (cb.checked) selected.push(pendingMoves[+cb.dataset.idx]); });
+  if (!selected.length) return;
+  pendingMoves = selected;
+  document.getElementById("modalMsg").textContent = `Move ${selected.length} file(s) to the organized structure?`;
+  document.getElementById("modalBg").classList.remove("hidden");
+}
+
+function closeModal() { document.getElementById("modalBg").classList.add("hidden"); }
+
+async function executeMove() {
+  closeModal();
+  const res = await fetch("/api/move", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({moves: pendingMoves})});
+  const data = await res.json();
+  alert(`Done! Moved: ${data.moved}, Errors: ${data.errors}`);
+  doScan();
+}
+</script>
+</body>
+</html>
